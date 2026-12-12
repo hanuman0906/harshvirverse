@@ -401,6 +401,17 @@ export function workspace(host) {
     });
     renderer.render(scene, camera);
   };
+  // perf: compile every shader program (non-blocking where the browser supports parallel
+  // compile) and upload the geometry once, while the canvas is still invisible, so the
+  // first scroll no longer freezes the page for the compile.
+  const warm = () => {
+    if (dead) return;
+    camera.position.set(0, 0.4, 3.2);
+    camera.lookAt(0, 0.4, 0);
+    try { renderer.render(scene, camera); } catch (_) {}
+  };
+  if (renderer.compileAsync) renderer.compileAsync(scene, camera).then(warm, warm);
+  else { try { renderer.compile(scene, camera); } catch (_) {} warm(); }
   return {
     set(v) { p = v; },
     active(v) {

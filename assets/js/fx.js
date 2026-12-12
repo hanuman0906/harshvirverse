@@ -202,6 +202,11 @@
       e.target.dataset.wfIn = "1";
       e.target._wfGo && e.target._wfGo();
     }), { threshold: 0.45 });
+    const near = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      near.unobserve(e.target);
+      e.target._wfNear && e.target._wfNear();
+    }), { rootMargin: "500px 0px" });
     medias.forEach((m) => {
       m.dataset.wf = "1";
       const img = $("img:not(.off)", m) || $("img", m);
@@ -213,7 +218,7 @@
       let ready = false;
       const draw = () => {
         const r = m.getBoundingClientRect();
-        const w = Math.max(160, Math.min(720, Math.round(r.width))), h = Math.max(90, Math.round(w * (r.height / (r.width || 1))));
+        const w = Math.max(160, Math.min(560, Math.round(r.width))), h = Math.max(90, Math.round(w * (r.height / (r.width || 1))));
         cv.width = w; cv.height = h;
         const c = cv.getContext("2d");
         wireBackdrop(c, w, h, 24);
@@ -235,8 +240,15 @@
         setTimeout(() => { cv.remove(); scan.remove(); m.classList.remove("wf", "wf-go"); }, 1500);
       };
       m._wfGo = go;
-      if (img.complete && img.naturalWidth) draw();
-      else { draw(); img.addEventListener("load", draw, { once: true }); img.addEventListener("error", () => { ready = true; go(); }, { once: true }); }
+      // perf: the Sobel edge map reads pixels on the main thread (~100 ms a card). Do it in idle
+      // time once the card is near the viewport, not for every card the moment its image loads.
+      const idle = (f) => ("requestIdleCallback" in window ? requestIdleCallback(f, { timeout: 800 }) : setTimeout(f, 60));
+      m._wfNear = () => {
+        if (img.complete && img.naturalWidth) idle(draw);
+        else img.addEventListener("load", () => idle(draw), { once: true });
+      };
+      img.addEventListener("error", () => { ready = true; go(); }, { once: true });
+      near.observe(m);
       io.observe(m);
     });
   }
@@ -540,7 +552,15 @@
     const loadWs = () => {
       if (wsLoading || !ws) return;
       wsLoading = true;
-      import("./objects.js?v=43").then((m) => { wsApi = m.workspace($(".ws-3d", ws)); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
+      import("./objects.js?v=44").then((m) => { wsApi = m.workspace($(".ws-3d", ws)); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
+    };
+    // perf: the workspace (three.js + 7 models + shader compile) used to start on the first
+    // scroll and froze the page for 1-2 s. Warm it up in idle time after the opening instead.
+    const warmWs = () => {
+      if (wsLoading || !ws || document.hidden) return;
+      const conn = navigator.connection;
+      if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ""))) return;   // data saver: load on demand
+      ("requestIdleCallback" in window ? requestIdleCallback : (f) => setTimeout(f, 200))(loadWs, { timeout: 5000 });
     };
     const onPull = () => {
       if (!pull) return;
@@ -568,6 +588,8 @@
       if (wsApi) { wsApi.set(p); wsApi.active(p > 0.005 && r.bottom > 0); }
     };
     if (pull && !RM) {
+      if ($("#boot")) document.addEventListener("hv:booted", () => setTimeout(warmWs, 3500), { once: true });
+      else setTimeout(warmWs, 3500);
       window.hvPull = true;
       let queued = false;
       addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; onPull(); }); } }, { passive: true });

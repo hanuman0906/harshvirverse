@@ -626,7 +626,10 @@
     const keys = [...new Set(Array.from({ length: keyCount }, (_, k) => Math.round(lo + (hi - lo) * (k / (keyCount - 1)))))];
     const order = [...keys];
     for (const step of [4, 2, 1]) for (let i = lo; i <= hi; i += step) if (!order.includes(i)) order.push(i);
-    for (let i = 0; i < n; i++) if (!order.includes(i)) order.push(i);
+    // perf: frames outside the head sweep are never drawn (the cursor only moves the head
+    // inside headRange), so don't download ~40 of them (~3.5 MB) unless there is no sweep
+    if (!sweep) for (let i = 0; i < n; i++) if (!order.includes(i)) order.push(i);
+    const rigTotal = sweep ? hi - lo + 1 : n;
     let keysLoaded = 0;
     const decoded = (img) => (img.decode ? img.decode().then(() => img, () => img) : Promise.resolve(img));
     const fetchNext = () => {
@@ -655,7 +658,7 @@
       }
     };
     for (let k = 0; k < 6; k++) fetchNext();
-    bootLoader(() => Math.min(keysLoaded / keys.length, canBmp ? bmpCount / Math.min(keys.length, BMP_CAP) : 1), () => `Loading rig ${loaded}/${n}`,
+    bootLoader(() => Math.min(keysLoaded / keys.length, canBmp ? bmpCount / Math.min(keys.length, BMP_CAP) : 1), () => `Loading rig ${Math.min(loaded, rigTotal)}/${rigTotal}`,
       () => frames.reduce((a, f) => a + (f.bmp ? f.bmp.width * f.bmp.height * 4 : f.img ? f.img.naturalWidth * f.img.naturalHeight * 4 : 0), 0) / 1048576);
     const has = (f) => f && f.ok && (f.bmp || f.img);
     let lastIdx = 0;
@@ -821,7 +824,7 @@
           const ey = Math.round((fit.y + (r.eye ? r.eye[1] : 0.5) * fit.h) / (canvas.height / innerHeight));
           if (ey !== lastTop) { axis.style.top = handle.style.top = `${ey}px`; lastTop = ey; }
         }
-        const txt = loaded < n ? `loading ${loaded}/${n}` : `X ${(p * 2 - 1).toFixed(2)}`;
+        const txt = loaded < rigTotal ? `loading ${loaded}/${rigTotal}` : `X ${(p * 2 - 1).toFixed(2)}`;
         if (txt !== lastRead) { readout.textContent = txt; lastRead = txt; }
       }
     };

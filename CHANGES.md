@@ -423,3 +423,12 @@ On the owner's Windows laptop, Chrome reports "prefers reduced motion" because W
 - **Cause:** the opening overlay canvas was a fixed 720×450 (16:10) drawing surface, but it sits on a 16:9 (screen-shaped) stage and is shown with `object-fit: cover`. The hero picture was squeezed into 16:10 and then zoomed back out to cover, so the head came out enlarged and vertically stretched.
 - **Fix (`fx.js`):** the overlay's drawing surface now always has exactly the hero canvas's aspect ratio (450 px tall, width from the hero canvas; updated on resize), so it maps onto the screen exactly like the final photo. Pixel blocks are square, there is no zoom, no stretch and no jump at handoff; only the pixelation resolves. The full opening still plays regardless of reduced-motion settings.
 - Verified at 1536×864 @1.25, 1366×768, 1920×1080 and 1440×900 @2 with reduced motion emulated: late-pixelation vs final hero face alignment is scale 1.00, 0 px offset.
+
+---
+
+# perf: landing page lag fixes (main)
+
+- 3D workspace (three.js + shader compile) now warms up in idle time after the opening instead of freezing the first scroll for 1-2 s; shaders compile with compileAsync.
+- Hero rig only downloads the 20 frames the head sweep uses (was 62, ~3.5 MB less).
+- Portfolio card wireframe edge maps are built lazily in idle time, at a lower resolution cap, instead of on every image load.
+- Industry Work poster on the homepage is a 1000 px WebP (51 KB, was a 324 KB 1920 px JPEG). The JPEG stays for the Industry Work page and social previews.
