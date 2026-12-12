@@ -588,8 +588,8 @@
       if (wsApi) { wsApi.set(p); wsApi.active(p > 0.005 && r.bottom > 0); }
     };
     if (pull && !RM) {
-      if ($("#boot")) document.addEventListener("hv:booted", () => setTimeout(warmWs, 3500), { once: true });
-      else setTimeout(warmWs, 3500);
+      if ($("#boot")) document.addEventListener("hv:booted", () => setTimeout(warmWs, 1800), { once: true });
+      else setTimeout(warmWs, 1800);
       window.hvPull = true;
       let queued = false;
       addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; onPull(); }); } }, { passive: true });
