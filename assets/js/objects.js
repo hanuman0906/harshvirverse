@@ -192,28 +192,32 @@ function guard(renderer, stop) {
   addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 }
 const lowMem = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
-/* perf: adaptive 3D quality. Watches frame intervals; when frames stay slow it lowers the
-   pixel ratio in steps (down to 1, or 0.75 on very slow devices) and drops antialiasing;
-   when there is headroom again it steps back up. Fast devices keep full quality. */
+/* perf: adaptive 3D quality (one-way, flicker-safe). Only when frames have been slow for a
+   sustained stretch (>= 75% of ~3 s of frames over 26 ms) is the pixel ratio lowered one step,
+   never below 1, at most twice, with a 10 s cooldown, and never during the landing intro.
+   Quality is never stepped back up, so it can't oscillate. The resize happens inside the
+   render tick right before renderer.render(), so no blank frame is ever shown. */
 function adaptive(renderer, maxDpr, resize) {
-  let level = 0, slow = 0, fast = 0, last = 0;
-  const steps = [1, 0.85, 0.7, 0.55];
-  const apply = () => {
-    const floor = level >= 3 ? 0.75 : 1;
-    renderer.setPixelRatio(Math.max(floor, Math.min(devicePixelRatio || 1, maxDpr) * steps[level]));
-    resize && resize();
-    window.__hv3dQuality = { level, dpr: renderer.getPixelRatio() };
-  };
+  const base = Math.min(devicePixelRatio || 1, maxDpr);
+  const steps = [1, 0.85, 0.7];
+  let level = 0, last = 0, cool = 0, n = 0, slow = 0;
   return (now) => {
-    if (last) {
-      const dt = now - last;
-      if (dt < 250) {                       // ignore pauses (tab hidden, scene off)
-        if (dt > 26) { slow++; fast = 0; } else if (dt < 18.5) { fast++; slow = Math.max(0, slow - 1); }
-        if (slow >= 20 && level < steps.length - 1) { level++; slow = 0; apply(); }
-        else if (fast >= 240 && level > 0) { level--; fast = 0; apply(); }
-      }
-    }
+    if (!now) { last = 0; return; }
+    const dt = last ? now - last : 0;
     last = now;
+    if (!dt || dt > 250) return;                                  // pauses don't count
+    if (document.body.classList.contains("opening") || level >= steps.length - 1 || base * steps[level + 1] < 1) return;
+    if (now < cool) return;
+    n++; if (dt > 26) slow++;
+    if (n >= 180) {
+      if (slow / n >= 0.75) {
+        level++; cool = now + 10000;
+        renderer.setPixelRatio(Math.max(1, base * steps[level]));
+        resize && resize();
+        window.__hv3dQuality = { level, dpr: renderer.getPixelRatio() };
+      }
+      n = 0; slow = 0;
+    }
   };
 }
 const makeRenderer = (opts) => {

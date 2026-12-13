@@ -250,3 +250,39 @@
 .cred-track { animation-duration: 110s !important; animation-iteration-count: 2 !important; }
 .stat b.reel .reel-strip { animation-iteration-count: 3 !important; }
 .now::before { animation-iteration-count: 3 !important; }
+
+/* ---------- Phones and narrow laptops: same design, nothing cut off ---------- */
+.tiles { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+@media (max-width: 700px) {
+  .products:has(> .product:only-child) .product { grid-template-columns: 1fr; }
+  .products:has(> .product:only-child) .product-media { margin: 10px 10px 0; }
+  .products:has(> .product:only-child) .product-body { padding: 22px 22px 24px; }
+  /* the menu scrolls sideways on phones: fade its right edge so it reads as scrollable */
+  .nav { -webkit-mask-image: linear-gradient(90deg, #000 78%, transparent); mask-image: linear-gradient(90deg, #000 78%, transparent); }
+}
+@media (max-width: 600px) {
+  .home.rig .stage-caption { right: var(--gutter); max-width: none; }
+  .home.rig .stage-caption h1 { font-size: clamp(30px, 9.4vw, 52px); -webkit-text-stroke-width: 3px; }
+  .home.rig .stage-caption #tagline { font-size: 11px; max-width: 100%; }
+  .home.rig .stage-caption .hero-intro { font-size: 15px; margin-top: 20px; }
+  .hero-ctas { gap: 8px; width: 100%; }
+  .hero-ctas .btn { font-size: 11.5px; letter-spacing: .04em; padding-left: 12px; padding-right: 12px; gap: 6px; white-space: nowrap; }
+  .home-block-head .link-cta { white-space: normal; }
+}
+/* the "Press R / F12" shortcut hint is keyboard-only: hide it on touch screens */
+@media (hover: none) and (pointer: coarse) { .rset-hint { display: none; } }
+@media (max-width: 600px) {
+  .nav-link { padding: 0 7px; font-size: 12px; }
+  .nav-cta { padding-left: 12px; padding-right: 12px; font-size: 11px; }
+  .tt-wrap { width: calc(100vw - 2 * var(--gutter)); right: var(--gutter); }
+  .tt-wrap .turntable { --r: 170px; }
+}
+/* phones held sideways: keep the name, intro and buttons in the first screen, beside the face */
+@media (orientation: landscape) and (max-height: 500px) {
+  .home.rig .stage-caption { left: 46vw; right: var(--gutter); top: calc(var(--bar-h) + 14px); bottom: auto; max-width: none; }
+  .home.rig .stage-caption h1 { font-size: clamp(26px, 4.4vw, 44px); -webkit-text-stroke-width: 3px; }
+  .home.rig .stage-caption #tagline { font-size: 11px; margin-bottom: 10px; }
+  .home.rig .stage-caption .hero-intro { font-size: 13px; line-height: 1.45; margin-top: 12px; }
+  .hero-ctas { margin-top: 12px; gap: 8px; width: 100%; }
+  .hero-ctas .btn { font-size: 11px; padding-top: 9px; padding-bottom: 9px; white-space: nowrap; }
+}
