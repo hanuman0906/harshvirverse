@@ -375,6 +375,17 @@ function fitted(name, size) {
   pivot.userData.model = model;
   return pivot;
 }
+// v4.6: on phones the URL bar slides in and out while scrolling (innerHeight changes by ~50–120 px).
+// Resizing a canvas clears it, which flashed; the stage is 100vh, so ignore those height-only changes on touch.
+const barOnly = () => {
+  let w = innerWidth, h = innerHeight;
+  const touch = matchMedia("(pointer: coarse)").matches;
+  return () => {
+    if (touch && innerWidth === w && Math.abs(innerHeight - h) < 160) return true;
+    w = innerWidth; h = innerHeight; return false;
+  };
+};
+
 export function workspace(host, opts = {}) {
   const renderer = lowMem ? null : makeRenderer({ alpha: true, antialias: false, powerPreference: "low-power" });
   if (!renderer) return { set() {}, active() {} };   // low-memory device or no WebGL: panels only
@@ -430,7 +441,8 @@ export function workspace(host, opts = {}) {
     camera.updateProjectionMatrix();
   };
   size();
-  addEventListener("resize", size);
+  const skipBar = barOnly();
+  addEventListener("resize", () => { if (!skipBar()) size(); });
   const clock = new THREE.Clock();
   let looping = false;
   const adapt = adaptive(renderer, 1.25, () => renderer.setSize(w, h, false));

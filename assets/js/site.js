@@ -689,12 +689,26 @@
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
     // Geometry is measured only on resize (never inside the animation loop)
+    // v4.6: on phones the URL bar slides in and out while scrolling, which changes innerHeight by
+    // ~50–120 px. Resizing a canvas clears it and re-fits the head, which read as a flicker/jump.
+    // The stage is 100vh (the large viewport), so height-only changes that small are ignored on touch.
+    const barOnly = () => {
+      let w = innerWidth, h = innerHeight;
+      const touch = matchMedia("(pointer: coarse)").matches;
+      return () => {
+        if (touch && innerWidth === w && Math.abs(innerHeight - h) < 160) return true;
+        w = innerWidth; h = innerHeight; return false;
+      };
+    };
+    const skipBar = barOnly();
+    let cssH = innerHeight;
     let fit = null, railBox = null, railHover = false;
     const measure = () => {
       if (torn) return;
       // v4.1: the frames are 1080 px tall, so a canvas above 1.5× buys nothing but memory
       const dpr = Math.min(devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(innerWidth * dpr);
+      cssH = innerHeight;
       canvas.height = Math.round(innerHeight * dpr);
       fit = null; painted = "";
       railBox = rail ? rail.getBoundingClientRect() : null;
@@ -768,7 +782,7 @@
     let head = target(0.5, 0.5), from = head, fadeT = 1, last = performance.now(), hold = [0.5, 0.5], painted = "";
     let lastHx = null, lastTop = null, lastW = null, lastRead = "";
     measure();
-    addEventListener("resize", () => { measure(); lastHx = lastTop = lastW = null; });
+    addEventListener("resize", () => { if (skipBar()) return; measure(); lastHx = lastTop = lastW = null; });
     const tick = (now) => {
       if (torn) return;
       requestAnimationFrame(tick);
@@ -823,7 +837,7 @@
           lastHx = hx;
         }
         if (fit) {
-          const ey = Math.round((fit.y + (r.eye ? r.eye[1] : 0.5) * fit.h) / (canvas.height / innerHeight));
+          const ey = Math.round((fit.y + (r.eye ? r.eye[1] : 0.5) * fit.h) / (canvas.height / cssH));
           if (ey !== lastTop) { axis.style.top = handle.style.top = `${ey}px`; lastTop = ey; }
         }
         const txt = loaded < rigTotal ? `loading ${loaded}/${rigTotal}` : `X ${(p * 2 - 1).toFixed(2)}`;

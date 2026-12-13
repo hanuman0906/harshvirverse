@@ -16,6 +16,16 @@
    version (a short, gentle pixel-to-photo opening without noise or head turn,
    static light, no pullback, no wipes). */
 (() => {
+  // v4.6: on phones the URL bar slides in and out while scrolling (innerHeight changes by ~50–120 px).
+  // Resizing a canvas clears it, which flashed; the stage is 100vh, so ignore those height-only changes on touch.
+  const barOnly = () => {
+    let w = innerWidth, h = innerHeight;
+    const touch = matchMedia("(pointer: coarse)").matches;
+    return () => {
+      if (touch && innerWidth === w && Math.abs(innerHeight - h) < 160) return true;
+      w = innerWidth; h = innerHeight; return false;
+    };
+  };
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -498,7 +508,8 @@
       if (fx.width !== FW || fx.height !== FH) { fx.width = FW; fx.height = FH; }
     };
     sizeFx();
-    addEventListener("resize", () => requestAnimationFrame(sizeFx));
+    const skipBar = barOnly();
+    addEventListener("resize", () => { if (!skipBar()) requestAnimationFrame(sizeFx); });
     const small = own(mk("canvas")), sctx = small.getContext("2d");
     const noise = own(mk("canvas")); noise.width = noise.height = 128;
     (() => { const c = noise.getContext("2d"), d = c.createImageData(128, 128); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } c.putImageData(d, 0, 0); })();
@@ -552,7 +563,7 @@
     const loadWs = (warmup) => {
       if (wsLoading || !ws) return;
       wsLoading = true;
-      import("./objects.js?v=47").then((m) => { wsApi = m.workspace($(".ws-3d", ws), { chunked: warmup === true && pullP <= 0.002 }); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
+      import("./objects.js?v=48").then((m) => { wsApi = m.workspace($(".ws-3d", ws), { chunked: warmup === true && pullP <= 0.002 }); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
     };
     // perf: the workspace (three.js + 7 models + shader compile) used to start on the first
     // scroll and froze the page for 1-2 s. Warm it up in idle time after the opening instead.
