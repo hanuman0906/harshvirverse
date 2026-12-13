@@ -321,7 +321,10 @@ function start(id, override) {
 }
 
 // site.js sets data-model once content has loaded
-const go = () => start(document.body.dataset.section, document.body.dataset.model);
+// perf: creating the WebGL renderer + model costs 200-500 ms on phones; do it after the
+// page has painted (idle time, at most ~1 s later) so it never blocks loading or scrolling.
+const idle = (f) => ("requestIdleCallback" in window ? requestIdleCallback(f, { timeout: 1000 }) : setTimeout(f, 200));
+const go = () => idle(() => start(document.body.dataset.section, document.body.dataset.model));
 if (document.body.dataset.section) go();
 else document.addEventListener("hv:page", go, { once: true });
 
@@ -342,7 +345,7 @@ function fitted(name, size) {
   pivot.userData.model = model;
   return pivot;
 }
-export function workspace(host) {
+export function workspace(host, opts = {}) {
   const renderer = lowMem ? null : makeRenderer({ alpha: true, antialias: false, powerPreference: "low-power" });
   if (!renderer) return { set() {}, active() {} };   // low-memory device or no WebGL: panels only
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
@@ -365,14 +368,29 @@ export function workspace(host) {
     ["university", 6.6, -1.2, 0.8, 2.0], ["rocket", -3.6, 3.6, -5, 1.6], ["plane", 3.8, 3.8, -5.5, 1.7],
     ["easel", 0.2, -1.6, -7, 1.8],
   ];
-  const objs = spots.map(([name, x, y, z, size], i) => {
+  const objs = [];
+  const build = ([name, x, y, z, size], i) => {
     const o = fitted(name, size);
     o.position.set(x, y, z);
     o.userData.base = [x, y, z];
     o.userData.phase = i * 1.3;
     scene.add(o);
-    return o;
-  });
+    objs.push(o);
+  };
+  // perf: the idle warm-up builds one model per idle slice (no long task); if the visitor
+  // is already scrolling into the scene, everything is built at once as before.
+  let built = Promise.resolve();
+  if (opts.chunked && "requestIdleCallback" in window) {
+    built = new Promise((done) => {
+      let i = 0;
+      const step = (dl) => {
+        if (dead) return done();
+        do { build(spots[i], i); i++; } while (i < spots.length && (on || (dl && dl.timeRemaining() > 8)));
+        if (i < spots.length) requestIdleCallback(step, { timeout: 500 }); else done();
+      };
+      requestIdleCallback(step, { timeout: 500 });
+    });
+  } else spots.forEach(build);
 
   let p = 0, on = false, w = 0, h = 0;
   const size = () => {
@@ -410,8 +428,11 @@ export function workspace(host) {
     camera.lookAt(0, 0.4, 0);
     try { renderer.render(scene, camera); } catch (_) {}
   };
-  if (renderer.compileAsync) renderer.compileAsync(scene, camera).then(warm, warm);
-  else { try { renderer.compile(scene, camera); } catch (_) {} warm(); }
+  built.then(() => {
+    if (dead) return;
+    if (renderer.compileAsync) renderer.compileAsync(scene, camera).then(warm, warm);
+    else { try { renderer.compile(scene, camera); } catch (_) {} warm(); }
+  });
   return {
     set(v) { p = v; },
     active(v) {

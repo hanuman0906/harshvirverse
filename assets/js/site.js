@@ -53,7 +53,9 @@
         if (draft) return JSON.parse(draft);
       } catch (_) {}
     }
-    const res = await fetch("content/content.json?v=" + Date.now());
+    // perf: same freshness as the old ?v=Date.now() (always revalidated), but the CDN can
+    // answer with a quick 304 instead of a full uncached fetch on every page view
+    const res = await fetch("content/content.json", { cache: "no-cache" });
     return res.json();
   }
 
@@ -975,7 +977,7 @@
     }
 
     // The floating campus photo trails the cursor
-    let fx = pointer.x, fy = pointer.y;
+    let fx = pointer.x, fy = pointer.y, following = false;
     const follow = () => {
       fx += (pointer.x - fx) * 0.14;
       fy += (pointer.y - fy) * 0.14;
@@ -983,9 +985,12 @@
       const x = Math.min(innerWidth - w - 16, Math.max(16, fx + 36));
       const y = Math.min(innerHeight - hgt - 16, Math.max(16, fy - hgt / 2));
       float.style.transform = `translate(${x}px, ${y}px) rotate(${(pointer.x - fx) * 0.04}deg)`;
-      requestAnimationFrame(follow);
+      // perf: stop the loop once the photo is hidden and has caught up with the cursor
+      if (float.classList.contains("show") || Math.abs(pointer.x - fx) > 0.3 || Math.abs(pointer.y - fy) > 0.3) requestAnimationFrame(follow);
+      else following = false;
     };
-    if (finePointer) requestAnimationFrame(follow);
+    const kick = () => { if (!following) { following = true; requestAnimationFrame(follow); } };
+    if (finePointer) { kick(); addEventListener("pointermove", kick, { passive: true }); }
 
     const credits = items.filter((it) => it.campus && it.campusCredit);
     let creditLine = null;
@@ -1037,17 +1042,21 @@
       tl.append(row);
     });
 
+    let tlQueued = false;
     const update = () => {
+      tlQueued = false;
       const r = tl.getBoundingClientRect();
       const mark = innerHeight * 0.62;
       const p = Math.min(1, Math.max(0, (mark - r.top) / r.height));
+      // perf: read every row first, then write (no layout thrash)
+      const rows = $$(".tl-item", tl);
+      const passed = rows.map((row) => row.querySelector(".tl-node").getBoundingClientRect().top < mark);
       prog.style.height = p * 100 + "%";
-      $$(".tl-item", tl).forEach((row) => {
-        row.classList.toggle("passed", row.querySelector(".tl-node").getBoundingClientRect().top < mark);
-      });
+      rows.forEach((row, i) => row.classList.toggle("passed", passed[i]));
     };
-    addEventListener("scroll", update, { passive: true });
-    addEventListener("resize", update);
+    const queueTl = () => { if (!tlQueued) { tlQueued = true; requestAnimationFrame(update); } };
+    addEventListener("scroll", queueTl, { passive: true });
+    addEventListener("resize", queueTl);
     requestAnimationFrame(update);
 
     $("#page").classList.add("wide");

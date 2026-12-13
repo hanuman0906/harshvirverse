@@ -549,10 +549,10 @@
     camFrame.setAttribute("aria-hidden", "true");
     camFrame.innerHTML = "<span>Camera · Portrait.001</span><i></i>";
     stage.append(camFrame);
-    const loadWs = () => {
+    const loadWs = (warmup) => {
       if (wsLoading || !ws) return;
       wsLoading = true;
-      import("./objects.js?v=44").then((m) => { wsApi = m.workspace($(".ws-3d", ws)); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
+      import("./objects.js?v=45").then((m) => { wsApi = m.workspace($(".ws-3d", ws), { chunked: warmup === true && pullP <= 0.002 }); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
     };
     // perf: the workspace (three.js + 7 models + shader compile) used to start on the first
     // scroll and froze the page for 1-2 s. Warm it up in idle time after the opening instead.
@@ -560,7 +560,7 @@
       if (wsLoading || !ws || document.hidden) return;
       const conn = navigator.connection;
       if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ""))) return;   // data saver: load on demand
-      ("requestIdleCallback" in window ? requestIdleCallback : (f) => setTimeout(f, 200))(loadWs, { timeout: 5000 });
+      ("requestIdleCallback" in window ? requestIdleCallback : (f) => setTimeout(f, 200))(() => loadWs(true), { timeout: 5000 });
     };
     const onPull = () => {
       if (!pull) return;
@@ -809,6 +809,17 @@
     ws.append(tools, out, props, tl);
   }
 
+  /* ---------- perf: endless CSS loops (marquees, reels, pulse dots, scroll cue) pause
+     while they are off screen, so the compositor isn't animating things nobody sees ---------- */
+  function pauseOffscreen() {
+    if (!("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("hv-off", !e.isIntersecting)), { rootMargin: "100px 0px" });
+    const seen = new WeakSet();
+    const scan = () => $$(".marquee-track, .cred-track, .reel-strip, .now, .scroll-cue").forEach((n) => { if (!seen.has(n)) { seen.add(n); io.observe(n); } });
+    scan();
+    setTimeout(scan, 1500);
+  }
+
   /* ---------- boot ---------- */
   document.addEventListener("hv:rig", () => { if (HOME) landing(); }, { once: true });
   document.addEventListener("hv:ready", () => {
@@ -829,6 +840,7 @@
     }
     // wait for the first paint (and on the landing, the opening) before the rest
     const rest = () => {
+      pauseOffscreen();
       magnets();
       countUp($$(".cred-num b, .stat b"));
       wireReveals();

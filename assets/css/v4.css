@@ -238,3 +238,9 @@
 @keyframes reel-spin { from { transform: translateY(0); } to { transform: translateY(-90%); } }
 .obj-wrap.obj-fly-2d { height: 140px; }
 .obj-wrap.obj-fly-2d svg { display: block; width: 100% !important; height: 100% !important; transition: transform .25s linear; }
+
+/* perf (CLS): before the page content arrives, keep the footer below the fold so it
+   doesn't jump down when the section renders */
+.page:not(:has(> :not(noscript))) { min-height: 100vh; }
+/* perf: endless loops pause while off screen (set by fx.js) */
+.hv-off, .hv-off::before, .hv-off::after { animation-play-state: paused !important; }

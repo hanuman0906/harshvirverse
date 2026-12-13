@@ -432,3 +432,17 @@ On the owner's Windows laptop, Chrome reports "prefers reduced motion" because W
 - Hero rig only downloads the 20 frames the head sweep uses (was 62, ~3.5 MB less).
 - Portfolio card wireframe edge maps are built lazily in idle time, at a lower resolution cap, instead of on every image load.
 - Industry Work poster on the homepage is a 1000 px WebP (51 KB, was a 324 KB 1920 px JPEG). The JPEG stays for the Industry Work page and social previews.
+
+---
+
+# perf round 2: smoothness (main, no visible changes)
+
+- Fonts self-hosted (same Google Fonts files and unicode ranges, font-display: swap) with the two latin files preloaded; no more fonts.googleapis/gstatic round trips.
+- three.js loads the official minified build (same version 0.170.0); inner pages modulepreload it.
+- Inner-page 3D object is built in idle time after first paint instead of during load.
+- Landing 3D workspace warm-up builds one model per idle slice (no long task).
+- Endless CSS loops (marquees, stat reels, pulse dots, scroll cue) pause while off screen.
+- Universities floating-photo loop stops when hidden; Industry timeline scroll handler batched in rAF (reads then writes).
+- content.json fetched with cache: no-cache (always revalidated, CDN can answer 304) instead of a cache-busting query.
+- qrcode.js deferred (only used at checkout).
+- CLS: the footer no longer jumps when inner-page content arrives.
