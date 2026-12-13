@@ -674,6 +674,14 @@
       }
       return null;
     };
+    // perf: lets fx.js repaint the current frame (with the baked light) when only the light moved
+    window.hvRig.repaint = () => {
+      if (torn || !painted) return;
+      const prev = fadeT < 1 ? nearest(Math.round(from)) : null;
+      const cur = nearest(Math.round(head));
+      if (prev) { if (!draw(prev, 1)) draw(poster, 1); draw(cur, fadeT); }
+      else if (!draw(cur, 1)) draw(poster, 1);
+    };
     window.hvRig.frames = () => ({ loaded: frames.filter((f) => f.ok).length, bitmaps: bmpCount });
     // Leaving the page: give every pixel back right away (Safari keeps canvas and
     // bitmap memory alive across reloads otherwise). A page restored from the
@@ -811,6 +819,7 @@
         painted = cur;
         hook.onPaint && hook.onPaint(cur, Math.round(head));
       }
+      hook.afterFrame && hook.afterFrame();   // perf: baked-in light layers (fx.js)
       window.hvRigState = { head, want, fadeT };
       if (sweep) {
         const p = clamp((head - sweep[0]) / (sweep[1] - sweep[0]), 0, 1);

@@ -192,6 +192,30 @@ function guard(renderer, stop) {
   addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 }
 const lowMem = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
+/* perf: adaptive 3D quality. Watches frame intervals; when frames stay slow it lowers the
+   pixel ratio in steps (down to 1, or 0.75 on very slow devices) and drops antialiasing;
+   when there is headroom again it steps back up. Fast devices keep full quality. */
+function adaptive(renderer, maxDpr, resize) {
+  let level = 0, slow = 0, fast = 0, last = 0;
+  const steps = [1, 0.85, 0.7, 0.55];
+  const apply = () => {
+    const floor = level >= 3 ? 0.75 : 1;
+    renderer.setPixelRatio(Math.max(floor, Math.min(devicePixelRatio || 1, maxDpr) * steps[level]));
+    resize && resize();
+    window.__hv3dQuality = { level, dpr: renderer.getPixelRatio() };
+  };
+  return (now) => {
+    if (last) {
+      const dt = now - last;
+      if (dt < 250) {                       // ignore pauses (tab hidden, scene off)
+        if (dt > 26) { slow++; fast = 0; } else if (dt < 18.5) { fast++; slow = Math.max(0, slow - 1); }
+        if (slow >= 20 && level < steps.length - 1) { level++; slow = 0; apply(); }
+        else if (fast >= 240 && level > 0) { level--; fast = 0; apply(); }
+      }
+    }
+    last = now;
+  };
+}
 const makeRenderer = (opts) => {
   try { return new THREE.WebGLRenderer(opts); } catch (_) { return null; }   // no WebGL: skip the object
 };
@@ -300,10 +324,12 @@ function start(id, override) {
     pivot.rotation.set(0.35 + F.pitch, F.yaw - 0.95, F.bank);
   };
   let lastT = 0;
-  const tick = () => {
+  const adapt = adaptive(renderer, 1.5, () => renderer.setSize(size, size));
+  const tick = (now) => {
     if (dead) return;
     requestAnimationFrame(tick);
-    if (!visible || document.hidden) return;
+    if (!visible || document.hidden) { adapt(0); return; }
+    adapt(now || performance.now());
     const t = clock.getElapsedTime();
     if (fly) {
       flyStep(t, Math.min(0.05, t - lastT || 0.016)); lastT = t;
@@ -403,10 +429,12 @@ export function workspace(host, opts = {}) {
   addEventListener("resize", size);
   const clock = new THREE.Clock();
   let looping = false;
-  const tick = () => {
-    if (dead || !on) { looping = false; return; }   // one loop at most, and only while on screen
+  const adapt = adaptive(renderer, 1.25, () => renderer.setSize(w, h, false));
+  const tick = (now) => {
+    if (dead || !on) { looping = false; adapt(0); return; }   // one loop at most, and only while on screen
     requestAnimationFrame(tick);
-    if (document.hidden) return;
+    if (document.hidden) { adapt(0); return; }
+    adapt(now || performance.now());
     const t = clock.getElapsedTime();
     const e = 1 - Math.pow(1 - p, 3);
     camera.position.set(Math.sin(t * 0.1) * 0.6 * e, 0.4 + 2.4 * e, 3.2 + 10 * e);

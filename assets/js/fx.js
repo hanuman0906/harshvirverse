@@ -552,7 +552,7 @@
     const loadWs = (warmup) => {
       if (wsLoading || !ws) return;
       wsLoading = true;
-      import("./objects.js?v=45").then((m) => { wsApi = m.workspace($(".ws-3d", ws), { chunked: warmup === true && pullP <= 0.002 }); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
+      import("./objects.js?v=46").then((m) => { wsApi = m.workspace($(".ws-3d", ws), { chunked: warmup === true && pullP <= 0.002 }); wsApi.set(pullP); wsApi.active(pullP > 0.005); }).catch(() => {});
     };
     // perf: the workspace (three.js + 7 models + shader compile) used to start on the first
     // scroll and froze the page for 1-2 s. Warm it up in idle time after the opening instead.
@@ -597,6 +597,45 @@
       onPull();
     } else if (pull) pull.classList.add("calm");
 
+    // ---- perf: bake the full-screen light layers (lt-shade, lt-key) into the hero canvas ----
+    // Once the opening is over, the shade and the EEVEE key light are painted straight onto the
+    // portrait canvas instead of living on their own full-screen layers. Same gradients, same
+    // source-over / soft-light maths, so the lighting stays the same; the GPU just composites
+    // fewer stacked full-screen canvases. During the opening the separate layers are kept.
+    let baked = false, lightDirty = false, bakeWanted = false;
+    const bakeKey = own(mk("canvas"));
+    const bakeStep = () => {
+      if (baked || !bakeWanted || phase !== "done" || document.body.dataset.shade === "wire") return;
+      baked = true;
+      shadeL.style.display = "none"; keyL.style.display = "none";
+      lights.classList.add("baked");
+      hook.repaint && hook.repaint();
+    };
+    hook.afterFrame = () => {
+      if (!baked || document.body.dataset.shade === "wire") return;
+      const c = main.getContext("2d");
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = "source-over";
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "low";   // ~ the browser's CSS upscale of the 192x120 layers
+      c.drawImage(shadeL, 0, 0, main.width, main.height);
+      if (settings.engine === "eevee") {
+        // mix-blend-mode: soft-light of the key over (portrait + shade)
+        if (bakeKey.width !== main.width || bakeKey.height !== main.height) { bakeKey.width = main.width; bakeKey.height = main.height; }
+        const k = bakeKey.getContext("2d");
+        k.globalCompositeOperation = "copy";
+        k.drawImage(main, 0, 0);
+        k.globalCompositeOperation = "soft-light";
+        k.drawImage(keyL, 0, 0, main.width, main.height);
+        k.globalCompositeOperation = "destination-in";
+        k.drawImage(keyL, 0, 0, main.width, main.height);   // keep the portrait where the key is transparent
+        k.globalCompositeOperation = "source-over";
+        c.drawImage(bakeKey, 0, 0);
+      }
+      c.restore();
+    };
+
     // ---- per-frame loop: opening, light, rim, name ----
     let visible = true;
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(box);
@@ -620,7 +659,7 @@
       else if (phase === "render") {
         const k = (now - t0) / 1700;   // 0..1 over 1.7 s
         if (k >= 1.25) {
-          phase = "done"; opening = false; fx.hidden = true;
+          phase = "done"; opening = false; fx.hidden = true; bakeWanted = true;
           if (!sprite) { if ("requestIdleCallback" in window) requestIdleCallback(loadSprite, { timeout: 1500 }); else setTimeout(loadSprite, 300); }
           document.body.classList.remove("opening", "rendering");
           setTimeout(() => hint.classList.add("on"), 600);
@@ -656,9 +695,10 @@
       if (phase === "done") {
         const wire = document.body.dataset.shade === "wire";
         if (wire && (fx.hidden || !rimKey)) { fx.hidden = false; fx.style.opacity = "1"; drawWire(1); }
-        else if (!wire && !fx.hidden) fx.hidden = true;
+        else if (!wire && !fx.hidden) { fx.hidden = true; if (baked) hook.repaint && hook.repaint(); }
       }
 
+      bakeStep();
       // cursor light (smoothed); idles in a slow orbit until the mouse moves
       const br = box.getBoundingClientRect();
       const sc = br.width / box.offsetWidth || 1;
@@ -671,7 +711,7 @@
       const settingsKey = `${settings.light}|${settings.tint}|${settings.engine}`;
       const key = `${lx}|${ly}`;
       if (key !== lastLight || settingsKey !== lightSet) {
-        lastLight = key; lightSet = settingsKey;
+        lastLight = key; lightSet = settingsKey; lightDirty = true;
         // light falloff + warm key, drawn at low resolution and scaled up by CSS
         const bw = box.offsetWidth || 1, bh = box.offsetHeight || 1;
         const cx = (lx / bw) * LW, cy = (ly / bh) * LH, pw = settings.light;
@@ -694,6 +734,7 @@
         }
         rimKey = "";
       }
+      if (baked && lightDirty) { lightDirty = false; hook.repaint && hook.repaint(); }
       if (!rimKey && sprite) {
         // only a small square around the light is drawn and composited (cheap)
         rimKey = key;

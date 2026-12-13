@@ -244,3 +244,9 @@
 .page:not(:has(> :not(noscript))) { min-height: 100vh; }
 /* perf: endless loops pause while off screen (set by fx.js) */
 .hv-off, .hv-off::before, .hv-off::after { animation-play-state: paused !important; }
+
+/* perf: calm the top-of-page loops. The credits marquee runs at half speed and stops
+   after two passes; the stat reels and the pulsing dots stop after a few seconds. */
+.cred-track { animation-duration: 110s !important; animation-iteration-count: 2 !important; }
+.stat b.reel .reel-strip { animation-iteration-count: 3 !important; }
+.now::before { animation-iteration-count: 3 !important; }
