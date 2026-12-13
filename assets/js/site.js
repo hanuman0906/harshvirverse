@@ -701,15 +701,22 @@
       };
     };
     const skipBar = barOnly();
-    let cssH = innerHeight;
+    let cssH = innerHeight, cssW = innerWidth, fitMob = false;
+    // v4.7: phones (portrait up to 700 px wide, or landscape up to 500 px tall) give the face its own
+    // box (sized in CSS with svh units); the canvas matches that box and the head is centred in it,
+    // so the whole face shows and the caption sits below/beside it. Laptops and desktops are unchanged.
+    const MOB = matchMedia("(max-width: 700px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px)");
+    const HEAD_X = 0.28;   // centre of the head (hair included) across the frame
     let fit = null, railBox = null, railHover = false;
     const measure = () => {
       if (torn) return;
       // v4.1: the frames are 1080 px tall, so a canvas above 1.5× buys nothing but memory
       const dpr = Math.min(devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(innerWidth * dpr);
-      cssH = innerHeight;
-      canvas.height = Math.round(innerHeight * dpr);
+      fitMob = MOB.matches;
+      cssW = fitMob ? (box.clientWidth || innerWidth) : innerWidth;
+      cssH = fitMob ? (box.clientHeight || innerHeight) : innerHeight;
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
       fit = null; painted = "";
       railBox = rail ? rail.getBoundingClientRect() : null;
     };
@@ -723,7 +730,9 @@
       if (fit && fit.iw === iw && fit.ih === ih) return fit;
       const s = canvas.height / ih;
       const w = iw * s;
-      const x = w >= canvas.width ? (canvas.width - w) * (r.focus ? r.focus[0] : 0.5) : 0;
+      const x = w < canvas.width ? 0
+        : fitMob ? clamp(canvas.width / 2 - HEAD_X * w, canvas.width - w, 0)
+        : (canvas.width - w) * (r.focus ? r.focus[0] : 0.5);
       fit = { x, y: 0, w, h: canvas.height, s, iw, ih };
       if (window.hvRig) window.hvRig.fit = fit;
       return fit;
@@ -791,7 +800,7 @@
       last = now;
       // The rail isn't part of the interactive area: map X across the space to its left
       const railLeft = innerWidth;
-      const footW = fit ? Math.min(railLeft, fit.w * innerWidth / canvas.width) : railLeft;
+      const footW = fit ? Math.min(railLeft, fit.w * cssW / canvas.width) : railLeft;
       let tx, ty;
       if (railHover) { tx = hold[0]; ty = hold[1]; }
       else if (pointer.moved) { tx = pointer.x / footW; ty = (pointer.y + (window.hvPull ? 0 : scrollY)) / innerHeight; }

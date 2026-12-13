@@ -286,3 +286,31 @@
   .hero-ctas { margin-top: 12px; gap: 8px; width: 100%; }
   .hero-ctas .btn { font-size: 11px; padding-top: 9px; padding-bottom: 9px; white-space: nowrap; }
 }
+
+/* ---------- v4.7: landing on phones: whole face in its own box, words below/beside it ----------
+   site.js sizes the hero canvas to #stage-media on these same breakpoints and centres the head. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .home.rig { --face-h: min(46vh, 120vw); }
+  @supports (height: 1svh) { .home.rig { --face-h: min(46svh, 120vw); } }
+  .home.rig .stage-media { bottom: auto; height: var(--face-h); }
+  .home.rig .stage-shade {
+    background: linear-gradient(180deg, transparent calc(var(--bar-h) + var(--face-h) - 110px), #141519e6 calc(var(--bar-h) + var(--face-h) - 10px), #101114 100%);
+  }
+  .home.rig .stage-caption { top: calc(var(--bar-h) + var(--face-h) - 26px); bottom: auto; left: var(--gutter); right: var(--gutter); }
+  .home.rig .stage-caption #tagline { font-size: 10.5px; margin-bottom: 8px; }
+  .home.rig .stage-caption h1 { font-size: clamp(28px, 8.6vw, 42px); }
+  .home.rig .stage-caption .hero-intro { font-size: 13.5px; line-height: 1.45; margin-top: 12px; }
+  .home.rig .hero-ctas { margin-top: 14px; }
+  .home.rig .hero-ctas .btn { padding-top: 11px; padding-bottom: 11px; }
+  .home.rig .scroll-cue { display: none; }
+}
+@media (max-width: 700px) and (orientation: portrait) and (max-height: 780px) {
+  .home.rig { --face-h: min(43vh, 120vw); }
+  @supports (height: 1svh) { .home.rig { --face-h: min(43svh, 120vw); } }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .home.rig .stage-media { right: auto; bottom: auto; width: 46vw; height: calc(100vh - var(--bar-h)); }
+  @supports (height: 1svh) { .home.rig .stage-media { height: calc(100svh - var(--bar-h)); } }
+  .home.rig .stage-shade { background: linear-gradient(90deg, transparent calc(46vw - 80px), #393939 46vw); }
+}
+
